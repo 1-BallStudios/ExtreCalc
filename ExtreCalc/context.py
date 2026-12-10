@@ -1,7 +1,17 @@
 from dataclasses import dataclass
+import math
 
-DEFAULT_PRECISION = 30
+DEFAULT_PRECISION = 40
 DEFAULT_ROUNDING = "half_up"
+
+MAX_SAFE_INTEGER = 9007199254740991
+MAX_E = math.log10(MAX_SAFE_INTEGER)
+super = ["⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"]
+
+MAX_EXACT_BITS = 100_000
+
+MAX_BIGINT_SCINOT_CONVERSION_DIGITS = 4000
+SCINOT_CONVERSION_PRECISION = 30
 
 SUPPORTED_ROUNDING = {
     "down",

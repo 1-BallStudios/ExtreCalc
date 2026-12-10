@@ -4,11 +4,7 @@ from decimal import Decimal
 from scinot import SciNot
 from expantanum import ExpantaNum
 from powertower import PowerTower
-from context import DEFAULT_CONTEXT, ArithmeticContext
-import math
-
-MAX_BIGINT_SCINOT_CONVERSION_DIGITS = 4000
-SCINOT_CONVERSION_PRECISION = 30
+import context
 
 from decimal import Decimal, localcontext
 from scinot import SciNot
@@ -65,7 +61,7 @@ def to_bigdecimal(value):
 
 def _scinot_to_powertower(value):
     """Convert sufficiently large exact powers of ten to PowerTower."""
-    if value.exponent <= MAX_BIGINT_SCINOT_CONVERSION_DIGITS:
+    if value.exponent <= context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS:
         return None
 
     if value.coefficient != 1:
@@ -117,17 +113,17 @@ def _bigint_to_scinot(value):
         chunks.append(remainder)
 
         # Avoid spending excessive time converting enormous integers.
-        if len(chunks) * 9 > MAX_BIGINT_SCINOT_CONVERSION_DIGITS + 9:
+        if len(chunks) * 9 > context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS + 9:
             raise OverflowError("BigInt exceeds the SciNot conversion cap.")
 
     digits = str(chunks[-1]) + "".join(
         f"{chunk:09d}" for chunk in reversed(chunks[:-1])
     )
 
-    if len(digits) > MAX_BIGINT_SCINOT_CONVERSION_DIGITS:
+    if len(digits) > context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS:
         raise OverflowError("BigInt exceeds the SciNot conversion cap.")
 
-    precision = SCINOT_CONVERSION_PRECISION
+    precision = context.SCINOT_CONVERSION_PRECISION
     leading = digits[:precision]
 
     # Round half-up using the first discarded digit.
@@ -253,9 +249,9 @@ def multiply(a, b):
 
 def divide(a, b, context=None):
     if context is None:
-        context = DEFAULT_CONTEXT
+        context = context.DEFAULT_CONTEXT
 
-    if not isinstance(context, ArithmeticContext):
+    if not isinstance(context, context.ArithmeticContext):
         raise TypeError("context must be an ArithmeticContext")
 
     a, b, kind = _prepare_pair(a, b)
@@ -328,7 +324,7 @@ def power(a, b):
             exponent >= 0
             and abs(base) > 1
             and exponent * abs(base).bit_length()
-                > MAX_BIGINT_SCINOT_CONVERSION_DIGITS * 3.322
+                > context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS * 3.322
         ):
             return integer_power_to_scinot(base, exponent)
         

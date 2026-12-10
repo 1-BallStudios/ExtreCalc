@@ -1,11 +1,10 @@
 from dataclasses import dataclass
 import re
+from decimal import Decimal, localcontext
+import context
 import math
 from scinot import SciNot
 from biginteger import BigInt
-
-DEFAULT_PRECISION = 30
-DEFAULT_ROUNDING = "half_up"
 
 SUPPORTED_ROUNDING = {
     "down",
@@ -121,8 +120,8 @@ class BigDecimal:
     def __mul__(
         self,
         other,
-        precision=DEFAULT_PRECISION,
-        rounding=DEFAULT_ROUNDING,
+        precision=context.DEFAULT_PRECISION,
+        rounding=context.DEFAULT_ROUNDING,
     ):
         if not isinstance(other, BigDecimal):
             other = BigDecimal.parse(str(other))
@@ -142,8 +141,8 @@ class BigDecimal:
     def __truediv__(
         self,
         other,
-        precision=DEFAULT_PRECISION,
-        rounding=DEFAULT_ROUNDING,
+        precision=context.DEFAULT_PRECISION,
+        rounding=context.DEFAULT_ROUNDING,
     ):
         if not isinstance(other, BigDecimal):
             other = BigDecimal.parse(str(other))
@@ -230,7 +229,7 @@ class BigDecimal:
             quotient_exponent - (precision - 1),
         )
 
-    def __pow__(self, exponent, precision=DEFAULT_PRECISION):
+    def __pow__(self, exponent, precision=context.DEFAULT_PRECISION):
         if not isinstance(exponent, int) or isinstance(exponent, bool):
             raise TypeError("Exponent must be an integer.")
         if exponent < 0:
@@ -265,10 +264,10 @@ class BigDecimal:
             rounding = context.rounding
 
         if precision is None:
-            precision = DEFAULT_PRECISION
+            precision = context.DEFAULT_PRECISION
 
         if rounding is None:
-            rounding = DEFAULT_ROUNDING
+            rounding = context.DEFAULT_ROUNDING
 
         if not isinstance(precision, int) or isinstance(precision, bool):
             raise TypeError("Precision must be an integer")
@@ -333,7 +332,7 @@ class BigDecimal:
             self.exponent + discarded,
         )
 
-    def log10(value, precision=30):
+    def log10(value, precision=40):
         """Approximate log10(BigDecimal) and return a BigDecimal."""
         if not isinstance(value, BigDecimal):
             value = BigDecimal.parse(str(value))
@@ -351,7 +350,7 @@ class BigDecimal:
         # Normalize leading digits to [1, 10).
         mantissa = leading / (10 ** (len(digits) - 1))
         coefficient_log = (
-            len(coefficient_text) - 1 + math.log10(mantissa)
+            len(coefficient_text) - 1 + Decimal(str(mantissa)).log10()
         )
 
         # Convert the approximation into BigDecimal and add the exponent.
@@ -400,17 +399,7 @@ class BigDecimal:
         return BigDecimal(1, self.coefficient, self.exponent)
         
     def __int__(self):
-        if self.exponent<0:
-            return 0
-        result = ""
-        for i in range(self.exponent+1):
-            if i > len(str(self.coefficient))-1:
-                result += "0"
-            else:
-                result += str(self.coefficient)[i]
-        if self.sign == -1:
-            result = "-"+result
-        return int(result)
+        return BigDecimal.floor(self)
     
     def __float__(self):
         return float(str(self))
@@ -472,7 +461,7 @@ class BigDecimal:
             return BigDecimal(0, 0, 0)
     
         if precision is None:
-            precision = DEFAULT_PRECISION
+            precision = context.DEFAULT_PRECISION
     
         if not isinstance(precision, int) or isinstance(precision, bool):
             raise TypeError("Precision must be an integer")
@@ -481,7 +470,7 @@ class BigDecimal:
             raise ValueError("Precision must be at least 1")
     
         if rounding is None:
-            rounding = DEFAULT_ROUNDING
+            rounding = context.DEFAULT_ROUNDING
     
         if rounding not in SUPPORTED_ROUNDING:
             raise ValueError(f"Unsupported rounding mode: {rounding}")
@@ -514,7 +503,7 @@ class BigDecimal:
 
     def __pow__(self,other,precision=None):
         if precision is None:
-            precision = DEFAULT_PRECISION
+            precision = context.DEFAULT_PRECISION
         result = other * self.log10(precision)
         resulte = BigDecimal.floor(result)
         resultm = BigDecimal.parse("1")

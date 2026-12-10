@@ -12,7 +12,6 @@ import os
 import sys
 import math
 import operator
-from playsound3 import playsound
 
 sys.set_int_max_str_digits(0)
 super = ["⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"]
@@ -38,18 +37,6 @@ def parse_number(text):
     return BigInt(int(text))
 
 CURRENT_EXPRESSION = ""
-
-def normalize_operators(text):
-    """Convert calculator operators to Python-compatible operators."""
-    result = []
-
-    for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-        if tok.type == tokenize.OP and tok.string == "^":
-            result.append((tokenize.OP, "**"))
-        else:
-            result.append(tok)
-
-    return tokenize.untokenize(result)
 
 def tokenize_input(text):
     # Convert Power Tower literals before Python tokenizes the expression.
@@ -312,10 +299,10 @@ def evaluate_node(node):
     
     return f"\033[91mUnsupported expression: {type(node).__name__}\033[0m"
 
-def normalize_ternary_operators(text):
+def normalize_operators(text):
     result = []
     depth = 0
-
+    powerCount = 0
     c = 0
     while c < len(text):
         if text[c] == "{" and text[c+1] == "{" and text[c+2] == "1" and text[c+3] == "}" and text[c+4] == "}":
@@ -332,6 +319,14 @@ def normalize_ternary_operators(text):
                 raise SyntaxError("Unmatched closing brace.")
             depth -= 1
             result.append(" @ ")
+        elif text[c] == "^":
+            if text[c+1] == "^":
+                powerCount += 1
+            elif powerCount != 0:
+                result.append(" @ "+str(powerCount+1)+" @ ")
+                powerCount = 0
+            else:
+                result.append(" ** ")
         else:
             result.append(text[c])
         c += 1
@@ -345,16 +340,11 @@ def evaluate_tokens(tokens):
     global CURRENT_EXPRESSION
 
     expression = "".join(tokens)
-    expression = normalize_ternary_operators(expression)
     CURRENT_EXPRESSION = normalize_operators(expression)
 
     tree = ast.parse(CURRENT_EXPRESSION, mode="eval")
     return evaluate_node(tree)
 
-try:
-    sound = playsound("/workspaces/ExtreCalc/Music.wav", block=False)
-except:
-    pass
 print("Go ahead -- just TRY to make me overflow!")
 print("\033[36m  ______      _             _____      _       \033[0m")
 print("\033[36m |  ____|    | |           / ____|    | |      \033[0m")
@@ -362,7 +352,7 @@ print("\033[36m | |__  __  _| |_ _ __ ___| |     __ _| | ___  \033[0m")
 print("\033[36m |  __| \\ \\/ / __| '__/ _ \\ |    / _` | |/ __| \033[0m")
 print("\033[36m | |____ >  <| |_| | |  __/ |___| (_| | | (__  \033[0m")
 print("\033[36m |______/_/\\_\\___|_|  \\___|\\_____\\__,_|_|\\___| \033[0m")
-print("\033[36m                  VERSION 0.1                  \033[0m")
+print("\033[36m                VERSION -0.0.0                  \033[0m")
 print("")
 print("Made by Robert Kim (1-Ball) with the help of many others")
 print("Type '?' for function list")
@@ -381,7 +371,7 @@ while running:
         print("\033[32m a // b ------------ integer division\033[0m")
         print("\033[32m a % b -------------------- remainder\033[0m")
         print("\033[32m sqrt(a) ---------------- square root\033[0m")
-        print("\033[32m log10(a) --------- base-10 logarithm\033[0m")
+        print("\033[32m log(a) ----------- base-10 logarithm\033[0m")
         print("\033[32m logb(a,b) --------- base-b logarithm\033[0m")
         print("\033[32m a! -------------- factorial function\033[0m")
         print("\033[32m a{c}b -------------- hyperoperations\033[0m")
@@ -431,21 +421,22 @@ while running:
         print("")
     else:
         try:
-            sound = playsound("/workspaces/ExtreCalc/fears-to-fathom-notification.wav", block=False)
+            if isinstance(evaluate_tokens(tokenize_input(INPUT)), BigDecimal):
+                VARIABLES["ans"] = str(BigDecimal.round_significant(evaluate_tokens(tokenize_input(INPUT)),30))
+            elif isinstance(evaluate_tokens(tokenize_input(INPUT)), ExpantaNum):
+                VARIABLES["ans"] = ExpantaNum.to_str(evaluate_tokens(tokenize_input(INPUT)),superBool)
+            else:
+                VARIABLES["ans"] = str(evaluate_tokens(tokenize_input(INPUT)))
+            if superBool == True and VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT"):
+                exponent = str(SciNot.parse(VARIABLES["ans"]).exponent)
+                for i in range(10):
+                    exponent = exponent.replace(str(i),super[i])
+                print(str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent)
+            elif separator == True and not VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT") and not VARIABLES["ans"].__contains__("^") and not VARIABLES["ans"].__contains__("{"):
+                a = f"{Decimal(str(VARIABLES["ans"])):,}"
+                print(a.replace(",","'"))
+            else:
+                print(VARIABLES["ans"])
         except:
-            pass
-        if isinstance(evaluate_tokens(tokenize_input(INPUT)), ExpantaNum):
-            VARIABLES["ans"] = ExpantaNum.to_str(evaluate_tokens(tokenize_input(INPUT)),superBool)
-        else:
-            VARIABLES["ans"] = str(evaluate_tokens(tokenize_input(INPUT)))
-        if superBool == True and VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT"):
-            exponent = str(SciNot.parse(VARIABLES["ans"]).exponent)
-            for i in range(10):
-                exponent = exponent.replace(str(i),super[i])
-            print(str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent)
-        elif separator == True and not VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT") and not VARIABLES["ans"].__contains__("^") and not VARIABLES["ans"].__contains__("{"):
-            a = f"{Decimal(str(VARIABLES["ans"])):,}"
-            print(a.replace(",","'"))
-        else:
-            print(VARIABLES["ans"])
+            print("\033[91mInvalid Syntax\033[0m")
         print("")

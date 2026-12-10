@@ -5,11 +5,7 @@ from bigdecimal import BigDecimal
 from copy import deepcopy
 from powertower import PowerTower
 import power_normalizer
-
-super = ["⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"]
-MAX_SAFE_INTEGER = 9007199254740991
-MAX_E = math.log10(MAX_SAFE_INTEGER)
-
+import context
 
 class ExpantaNum:
     """
@@ -224,7 +220,7 @@ class ExpantaNum:
 
             # Convert operator indices beyond the safe integer range
             # into another J-layer.
-            if self.array[-1][0] > MAX_SAFE_INTEGER:
+            if self.array[-1][0] > context.MAX_SAFE_INTEGER:
                 self.layer += 1
                 self.array = [[0, float(self.array[-1][0])]]
                 changed = True
@@ -248,7 +244,7 @@ class ExpantaNum:
                 changed = True
 
             # Promote an oversized ordinary magnitude to operator 1.
-            if self.array[0][1] > MAX_SAFE_INTEGER:
+            if self.array[0][1] > context.MAX_SAFE_INTEGER:
                 if len(self.array) >= 2 and self.array[1][0] == 1:
                     self.array[1][1] += 1
                 else:
@@ -262,7 +258,7 @@ class ExpantaNum:
             while (
                 len(self.array) >= 2
                 and self.array[0][0] == 0
-                and self.array[0][1] < MAX_E
+                and self.array[0][1] < context.MAX_E
                 and self.array[1][0] == 1
                 and self.array[1][1]
             ):
@@ -315,7 +311,7 @@ class ExpantaNum:
             # Carry counts that exceed the safe integer range into
             # the next operator index.
             for i in range(len(self.array)):
-                if self.array[i][1] > MAX_SAFE_INTEGER:
+                if self.array[i][1] > context.MAX_SAFE_INTEGER:
                     index, count = self.array[i]
 
                     if (
@@ -567,7 +563,7 @@ class ExpantaNum:
 
     def superscript(self,num):
         for i in range(10):
-            num = num.replace(str(i),super[i])
+            num = num.replace(str(i),context.super[i])
 
         return num
 
@@ -633,3 +629,185 @@ class ExpantaNum:
             "array = " + str(self.array) +
             "layer = " + str(self.layer)
         )
+
+    @classmethod
+    def from_str(cls, text):
+        """Parse an ExpantaNum string, including fancy superscript notation."""
+        import re
+
+        if not isinstance(text, str):
+            raise TypeError("Input must be a string.")
+
+        text = text.strip()
+
+        if not text:
+            raise ValueError("Input cannot be empty.")
+
+        # Convert superscript digits to ordinary digits.
+        superscript_digits = str.maketrans(
+            "⁰¹²³⁴⁵⁶⁷⁸⁹",
+            "0123456789"
+        )
+
+        def unsuperscript(s):
+            return s.translate(superscript_digits)
+
+        # Handle signs.
+        sign = 1
+        while text.startswith(("+", "-")):
+            if text[0] == "-":
+                sign *= -1
+            text = text[1:]
+
+        if text == "NaN":
+            return cls(array=[[0, math.nan]])
+
+        if text == "Infinity":
+            return cls(sign=sign, array=[[0, math.inf]])
+
+        # Handle the J-layer prefix.
+        layer = 0
+
+        match = re.match(r"^J\^?(\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)\s+", text)
+
+        if match:
+            layer = int(unsuperscript(match.group(1)))
+            text = text[match.end():]
+        else:
+            match = re.match(r"^(J+)\s+(\d+)\s+", text)
+
+            if match:
+                layer = len(match.group(1))
+                text = text[match.end():]
+
+        # Read operator prefixes.
+        operators = []
+
+        while text:
+            match = None
+            index = count = None
+
+            # (10{n})^count or (10{n})ⁿ
+            match = re.match(
+                r"^\(10\{(\d+)\}\)(?:\^(\d+)|([⁰¹²³⁴⁵⁶⁷⁸⁹]+))\s+",
+                text
+            )
+
+            if match:
+                index = int(match.group(1))
+                count = int(unsuperscript(match.group(2) or match.group(3)))
+
+            # 10{n}
+            if match is None:
+                match = re.match(r"^10\{(\d+)\}", text)
+
+                if match:
+                    index = int(match.group(1))
+                    count = 1
+
+            # (10^^^^)^count or (10^^^^)ⁿ
+            if match is None:
+                match = re.match(
+                    r"^\(10(\^{2,5})\)(?:\^(\d+)|([⁰¹²³⁴⁵⁶⁷⁸⁹]+))\s+",
+                    text
+                )
+
+                if match:
+                    index = len(match.group(1))
+                    count = int(unsuperscript(match.group(2) or match.group(3)))
+
+            # 10^^^^
+            if match is None:
+                match = re.match(r"^10(\^{2,5})(?!\^)", text)
+
+                if match:
+                    index = len(match.group(1))
+                    count = 1
+
+            # (10^)^count or (10^)ⁿ
+            if match is None:
+                match = re.match(
+                    r"^\(10\^\)(?:\^(\d+)|([⁰¹²³⁴⁵⁶⁷⁸⁹]+))\s+",
+                    text
+                )
+
+                if match:
+                    index = 1
+                    count = int(unsuperscript(match.group(1) or match.group(2)))
+            # Repeated e notation: e, ee, eee...
+            if match is None:
+                match = re.match(r"^(e+)", text)
+
+                if match:
+                    index = 1
+                    count = len(match.group(1))
+
+            if match is None:
+                break
+
+            operators.append([index, count])
+            text = text[match.end():]
+
+        # Parse the remaining ordinary magnitude.
+        # Also accept coefficient × 10^superscript notation.
+        text = text.strip()
+
+        sci = re.fullmatch(
+            r"(\d+(?:\.\d*)?|\.\d+)[×x]10([⁰¹²³⁴⁵⁶⁷⁸⁹]+)",
+            text
+        )
+
+        if sci:
+            coefficient = float(sci.group(1))
+            exponent = int(unsuperscript(sci.group(2)))
+
+            if coefficient == 0:
+                return cls(0)
+
+            magnitude_log = math.log10(coefficient) + exponent
+
+            if magnitude_log <= context.MAX_E:
+                magnitude = 10 ** magnitude_log
+                return cls(sign=sign, array=[[0, magnitude]], layer=layer)
+
+            operators.append([1, 1])
+            array = [[0, magnitude_log]] + operators[::-1]
+            return cls(sign=sign, array=array, layer=layer)
+
+        # Standard decimal/scientific notation.
+        if not re.fullmatch(
+            r"(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?",
+            text
+        ):
+            raise ValueError(f"Invalid ExpantaNum string: {text!r}")
+
+        # Avoid overflowing float when parsing large scientific notation.
+        sci = re.fullmatch(
+            r"(\d+(?:\.\d*)?|\.\d+)[eE]([+-]?\d+)",
+            text
+        )
+
+        if sci:
+            coefficient = float(sci.group(1))
+            exponent = int(sci.group(2))
+
+            if coefficient == 0:
+                return cls(0)
+
+            magnitude_log = math.log10(coefficient) + exponent
+
+            if magnitude_log > context.MAX_E:
+                operators.append([1, 1])
+                array = [[0, magnitude_log]] + operators[::-1]
+                return cls(sign=sign, array=array, layer=layer)
+
+        magnitude = float(text)
+
+        if math.isinf(magnitude):
+            return cls(sign=sign, array=[[0, math.inf]])
+
+        if magnitude == 0:
+            return cls(0)
+
+        array = [[0, magnitude]] + operators[::-1]
+        return cls(sign=sign, array=array, layer=layer)

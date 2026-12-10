@@ -4,11 +4,8 @@ from powertower import PowerTower
 from scinot import SciNot
 from biginteger import BigInt
 import sys
-import arithmetic
+import context
 sys.set_int_max_str_digits(0)
-
-MAX_EXACT_BITS = 100_000
-
 
 def _eval_power_chain(bases):
     """Evaluate a right-associated power chain when it stays manageable."""
@@ -35,19 +32,19 @@ def _eval_power_chain(bases):
             continue
 
         # Avoid calculating a result that would exceed our safety bound.
-        if result > MAX_EXACT_BITS:
+        if result > context.MAX_EXACT_BITS:
             raise OverflowError(
                 "Power chain exceeds the exact-evaluation limit."
             )
 
-        if result * max(1, base.bit_length() - 1) > MAX_EXACT_BITS:
+        if result * max(1, base.bit_length() - 1) > context.MAX_EXACT_BITS:
             raise OverflowError(
                 "Power chain exceeds the exact-evaluation limit."
             )
 
         result = base ** result
 
-        if result.bit_length() > MAX_EXACT_BITS:
+        if result.bit_length() > context.MAX_EXACT_BITS:
             raise OverflowError(
                 "Power chain exceeds the exact-evaluation limit."
             )
@@ -219,7 +216,7 @@ def normalize_powertower(value, max_digits=1000, precision=30):
         pass
 
     # A 1PTx tower means 10**x.
-    if value.height == 1 and BigDecimal.compare(value.top, BigDecimal(1, 10**arithmetic.MAX_BIGINT_SCINOT_CONVERSION_DIGITS, 0)) == -1:
+    if value.height == 1 and BigDecimal.compare(value.top, BigDecimal(1, 10**context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS, 0)) == -1:
         with localcontext() as ctx:
             ctx.prec = precision
             x = Decimal(str(value.top))
