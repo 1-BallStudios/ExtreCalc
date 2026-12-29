@@ -12,14 +12,15 @@ import os
 import sys
 import math
 import operator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import urllib.parse
+import webbrowser
+import time
 
 sys.set_int_max_str_digits(0)
 super = ["⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"]
-superBool = False
+superBool = True
 separator = True
-running = True
-
-os.system('cls' if os.name == 'nt' else 'clear')
 
 def parse_number(text):
     """Parse a numeric literal without converting it to float."""
@@ -149,15 +150,15 @@ def evaluate_node(node):
         return evaluate_node(node.body)
     if isinstance(node, ast.Constant):
         if isinstance(node.value, bool):
-            return "\033[91mBoolean constants are not allowed.\033[0m"
+            return "Boolean constants are not allowed."
 
         if isinstance(node.value, (int, float)):
             literal = ast.get_source_segment(CURRENT_EXPRESSION, node)
             if literal is None:
-                return "\033[91mCould not read numeric literal.\033[0m"
+                return "Could not read numeric literal."
 
             return parse_number(literal)
-        return "\033[91mOnly numeric constants are allowed.\033[0m"
+        return "Only numeric constants are allowed."
     
     if (
         isinstance(node, ast.BinOp)
@@ -175,7 +176,7 @@ def evaluate_node(node):
         b = evaluate_node(b_node)
 
         for value in (a, c, b):
-            if isinstance(value, str) and "\033[91m" in value:
+            if isinstance(value, str) and "" in value:
                 return value
 
         try:
@@ -186,13 +187,13 @@ def evaluate_node(node):
             ValueError,
             NotImplementedError,
         ) as exc:
-            return f"\033[91m{exc}\033[0m"
+            return f"{exc}"
 
     if isinstance(node, ast.BinOp):
         op_type = type(node.op)
     
         if op_type not in BINARY_OPERATORS:
-            return f"\033[91mUnsupported operator: {op_type.__name__}\033[0m"
+            return f"Unsupported operator: {op_type.__name__}"
 
         if isinstance(node.op, ast.Pow):
             chain = get_power_chain(node)
@@ -214,37 +215,37 @@ def evaluate_node(node):
                         ValueError,
                         NotImplementedError,
                     ) as exc:
-                        return f"\033[91m{exc}\033[0m"
+                        return f"{exc}"
 
         left = evaluate_node(node.left)
         right = evaluate_node(node.right)
 
         # Don't try to perform arithmetic on an existing error message.
-        if isinstance(left, str) and "\033[91m" in left:
+        if isinstance(left, str) and "" in left:
             return left
-        if isinstance(right, str) and "\033[91m" in right:
+        if isinstance(right, str) and "" in right:
             return right
 
         try:
             return BINARY_OPERATORS[op_type](left, right)
         except (ArithmeticError, TypeError, ValueError, NotImplementedError) as exc:
-            return f"\033[91m{exc}\033[0m"
+            return f"{exc}"
 
     if isinstance(node, ast.UnaryOp):
         op_type = type(node.op)
 
         if op_type not in UNARY_OPERATORS:
-            return f"\033[91mUnsupported unary operator: {op_type.__name__}\033[0m"
+            return f"Unsupported unary operator: {op_type.__name__}"
 
         operand = evaluate_node(node.operand)
 
-        if isinstance(operand, str) and "\033[91m" in operand:
+        if isinstance(operand, str) and "" in operand:
             return operand
 
         try:
             return UNARY_OPERATORS[op_type](operand)
         except (ArithmeticError, TypeError, ValueError, NotImplementedError) as exc:
-            return f"\033[91m{exc}\033[0m"
+            return f"{exc}"
 
     if isinstance(node, ast.Call):
         if (
@@ -265,17 +266,17 @@ def evaluate_node(node):
 
 
             if name not in FUNCTIONS:
-                return f"\033[91mUnknown function: {name}\033[0m"
+                return f"Unknown function: {name}"
 
 
             if node.keywords:
-                return "\033[91mKeyword arguments are not supported.\033[0m"
+                return "Keyword arguments are not supported."
 
 
             args = [evaluate_node(arg) for arg in node.args]
 
             for arg in args:
-                if isinstance(arg, str) and "\033[91m" in arg:
+                if isinstance(arg, str) and "" in arg:
                     return arg
 
             try:
@@ -286,18 +287,18 @@ def evaluate_node(node):
                 ValueError,
                 NotImplementedError,
             ) as exc:
-                return f"\033[91m{exc}\033[0m"
+                return f"{exc}"
 
 
-        return "\033[91mUnsupported function call.\033[0m"
+        return "Unsupported function call."
 
 
     if isinstance(node, ast.Name):
         if node.id in VARIABLES:
             return VARIABLES[node.id]
-        return f"\033[91mUnknown variable: {node.id}\033[0m"
+        return f"Unknown variable: {node.id}"
     
-    return f"\033[91mUnsupported expression: {type(node).__name__}\033[0m"
+    return f"Unsupported expression: {type(node).__name__}"
 
 def normalize_operators(text):
     result = []
@@ -338,105 +339,138 @@ def normalize_operators(text):
 
 def evaluate_tokens(tokens):
     global CURRENT_EXPRESSION
-
     expression = "".join(tokens)
     CURRENT_EXPRESSION = normalize_operators(expression)
 
     tree = ast.parse(CURRENT_EXPRESSION, mode="eval")
     return evaluate_node(tree)
 
-print("Go ahead -- just TRY to make me overflow!")
-print("\033[36m  ______      _             _____      _       \033[0m")
-print("\033[36m |  ____|    | |           / ____|    | |      \033[0m")
-print("\033[36m | |__  __  _| |_ _ __ ___| |     __ _| | ___  \033[0m")
-print("\033[36m |  __| \\ \\/ / __| '__/ _ \\ |    / _` | |/ __| \033[0m")
-print("\033[36m | |____ >  <| |_| | |  __/ |___| (_| | | (__  \033[0m")
-print("\033[36m |______/_/\\_\\___|_|  \\___|\\_____\\__,_|_|\\___| \033[0m")
-print("\033[36m                VERSION -0.0.0                  \033[0m")
-print("")
-print("Made by Robert Kim (1-Ball) with the help of many others")
-print("Type '?' for function list")
-print("Type 'credits' for credits.")
-print("Type 'quit' to quit ExtreCalc.")
-print("")
-while running:
-    INPUT = input("")
-    if INPUT == "?":
-        print("\033[32mBelow is a list of all functions and operations:\033[0m")
-        print("\033[32m a + b --------------------- addition\033[0m")
-        print("\033[32m a - b ------------------ subtraction\033[0m")
-        print("\033[32m a * b --------------- multiplication\033[0m")
-        print("\033[32m a / b --------------------- division\033[0m")
-        print("\033[32m a ^ b --------------- exponentiation\033[0m")
-        print("\033[32m a // b ------------ integer division\033[0m")
-        print("\033[32m a % b -------------------- remainder\033[0m")
-        print("\033[32m sqrt(a) ---------------- square root\033[0m")
-        print("\033[32m log(a) ----------- base-10 logarithm\033[0m")
-        print("\033[32m logb(a,b) --------- base-b logarithm\033[0m")
-        print("\033[32m a! -------------- factorial function\033[0m")
-        print("\033[32m a{c}b -------------- hyperoperations\033[0m")
-        print("\033[32m ackermann(a) -- ath ackermann number\033[0m")
-        print("\033[32m ackermann(a,b) -------------- A(a,b)\033[0m")
-        print("\033[32m sciNot --------------- format to xEy\033[0m")
-        print("\033[32m hyperE -------------- format to Ex#y\033[0m")
-        print("\033[32m superBool --- Toggle Fancy Exponents\033[0m")
-        print("\033[32m separator ------ Toggle ' Separators\033[0m")
-        print("")
-    elif INPUT == "credits":
-        print("----- CREDITS -----")
-        print("Made By Robert Kim (1-Ball)")
-        print("with some help from:")
-        print("ChatGPT")
-        print("ExpantaNum.js")
-        print("NCalc Fx")
-        print("Omega Calculator")
-        print("HyperCalc JavaScript")
-        print("PenguinMod")
-        print("The Googology Wiki")
-        print("mrob.com")
-        print("and of course, all of you. :)")
-        print("")
-    elif INPUT == "quit":
-        running = False
-    elif INPUT == "sciNot":
-        print(str(SciNot.parse(VARIABLES["ans"])))
-        print("")
-    elif INPUT == "hyperE":
-        temp = PowerTower.parse(VARIABLES["ans"])
-        print("E"+str(temp.top)+"#"+str(temp.height))
-        print("")
-    elif INPUT == "superBool":
-        if superBool == False:
-            superBool = True
+def process_input(INPUT):
+    timeStart = time.perf_counter_ns()
+    try:
+        if isinstance(evaluate_tokens(tokenize_input(INPUT)), BigDecimal):
+            VARIABLES["ans"] = str(BigDecimal.round_significant(evaluate_tokens(tokenize_input(INPUT)),precision = 31))
+        elif isinstance(evaluate_tokens(tokenize_input(INPUT)), ExpantaNum):
+            VARIABLES["ans"] = ExpantaNum.to_str(evaluate_tokens(tokenize_input(INPUT)),superBool)
         else:
-            superBool = False
-        print("superBool has been set to " + str(superBool))
-        print("")
-    elif INPUT == "separator":
-        if separator == False:
-            separator = True
+            VARIABLES["ans"] = str(evaluate_tokens(tokenize_input(INPUT)))
+        if superBool == True and VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT"):
+            exponent = str(SciNot.parse(VARIABLES["ans"]).exponent)
+            for i in range(10):
+                exponent = exponent.replace(str(i),super[i])
+            return [str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
+        elif separator == True and not VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT") and not VARIABLES["ans"].__contains__("^") and not VARIABLES["ans"].__contains__("{"):
+            a = f"{Decimal(str(VARIABLES["ans"])):,}"
+            return [a.replace(",","'"),"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
         else:
-            separator = False
-        print("separators has been set to " + str(separator))
-        print("")
-    else:
-        try:
-            if isinstance(evaluate_tokens(tokenize_input(INPUT)), BigDecimal):
-                VARIABLES["ans"] = str(BigDecimal.round_significant(evaluate_tokens(tokenize_input(INPUT)),30))
-            elif isinstance(evaluate_tokens(tokenize_input(INPUT)), ExpantaNum):
-                VARIABLES["ans"] = ExpantaNum.to_str(evaluate_tokens(tokenize_input(INPUT)),superBool)
-            else:
-                VARIABLES["ans"] = str(evaluate_tokens(tokenize_input(INPUT)))
-            if superBool == True and VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT"):
-                exponent = str(SciNot.parse(VARIABLES["ans"]).exponent)
-                for i in range(10):
-                    exponent = exponent.replace(str(i),super[i])
-                print(str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent)
-            elif separator == True and not VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT") and not VARIABLES["ans"].__contains__("^") and not VARIABLES["ans"].__contains__("{"):
-                a = f"{Decimal(str(VARIABLES["ans"])):,}"
-                print(a.replace(",","'"))
-            else:
-                print(VARIABLES["ans"])
-        except:
-            print("\033[91mInvalid Syntax\033[0m")
-        print("")
+            return [VARIABLES["ans"],"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
+    except:
+        return ["Invalid Syntax"]
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/process"):
+            # Parse ?value=...
+            query = urllib.parse.urlparse(self.path).query
+            params = urllib.parse.parse_qs(query)
+            user_value = params.get("value", [""])[0]
+
+            results = process_input(user_value)
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+
+            for item in results:
+                block = f"<p>{item}</p>"
+                self.wfile.write(block.encode("utf-8"))
+            return
+
+        # Serve the GUI page
+        html = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <title>ExtreCalc</title>
+            <style> body { font-family: Helvetica; weight: Bold } </style>
+        </head>
+        <body>
+            <h3>Go ahead -- just TRY to make me overflow!</h3>
+            <h1>ExtreCalc</h1>
+            <h2>v. -0.0</h2>
+            <p>Made by Robert Kim (1-Ball) with the help of many others</p>
+
+            <input id="userInput" placeholder="27^(86!)">
+            <button onclick="sendToPython()">Calculate!</button>
+
+            <p><span id="result"></span></p>
+
+            <script>
+                function sendToPython() {
+                    const value = document.getElementById("userInput").value;
+                    fetch("/process?value=" + encodeURIComponent(value))
+                        .then(response => response.text())
+                        .then(text => {
+                            document.getElementById("result").innerHTML = text;
+                        });
+                }
+            </script>
+
+            <table border="1" style="border-collapse: collapse;">
+            <caption>Below is a list of all functions and operations:</caption>
+            <tbody>
+            <tr><td>a + b</td>
+            <td>addition</td></tr>
+            <tr><td>a - b</td>
+            <td>subtraction</td></tr>
+            <tr><td>a * b</td>
+            <td>multiplication</td></tr>
+            <tr><td>a / b</td>
+            <td>division</td></tr>
+            <tr><td>a ^ b</td>
+            <td>exponentiation</td></tr>
+            <tr><td>a // b</td>
+            <td>integer division</td></tr>
+            <tr><td>a % b</td>
+            <td>remainder</td></tr>
+            <tr><td>sqrt(a)</td>
+            <td>square root</td></tr>
+            <tr><td>log(a)</td>
+            <td>base-10 logarithm</td></tr>
+            <tr><td>logb(a,b)</td>
+            <td>base-b logarithm</td></tr>
+            <tr><td>a!</td>
+            <td>factorial</td></tr>
+            <tr><td>a{c}b</td>
+            <td>hyperoperation</td></tr>
+            <tr><td>ackermann(a)</td>
+            <td>ath ackermann number</td></tr>
+            <tr><td>ackermann(a,b)</td>
+            <td>A(a,b)</td></tr>
+            </tbody>
+            </table>
+            <p>----- CREDITS -----</p>
+            <p>Made By Robert Kim (1-Ball)</p>
+            <p>with some help from:</p>
+            <p>ChatGPT</p>
+            <p>ExpantaNum.js</p>
+            <p>NCalc Fx</p>
+            <p>Omega Calculator</p>
+            <p>HyperCalc JavaScript</p>
+            <p>PenguinMod</p>
+            <p>The Googology Wiki</p>
+            <p>mrob.com</p>
+            <p>and of course, all of you. :)</p>
+        </body>
+        </html>
+        """
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(html.encode())
+
+server = HTTPServer(("localhost", 8000), Handler)
+webbrowser.open("http://localhost:8000")
+server.serve_forever()

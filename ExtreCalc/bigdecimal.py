@@ -44,6 +44,7 @@ class BigDecimal:
     @classmethod
     def parse(cls, text):
         text = text.strip().lower()
+        text = text.replace("'","")
         match = re.fullmatch(
             r"([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?",
             text
@@ -253,15 +254,15 @@ class BigDecimal:
         precision=None,
         rounding=None,
         *,
-        context=None,
+        contxt=None,
     ):
-        if context is not None:
+        if contxt is not None:
             if precision is not None or rounding is not None:
                 raise ValueError(
                     "Pass either context or explicit settings, not both"
                 )
-            precision = context.precision
-            rounding = context.rounding
+            precision = contxt.precision
+            rounding = contxt.rounding
 
         if precision is None:
             precision = context.DEFAULT_PRECISION
@@ -332,7 +333,7 @@ class BigDecimal:
             self.exponent + discarded,
         )
 
-    def log10(value, precision=40):
+    def log10(value, precision=context.DEFAULT_PRECISION):
         """Approximate log10(BigDecimal) and return a BigDecimal."""
         if not isinstance(value, BigDecimal):
             value = BigDecimal.parse(str(value))
@@ -356,6 +357,39 @@ class BigDecimal:
         # Convert the approximation into BigDecimal and add the exponent.
         result = BigDecimal.parse(str(coefficient_log))
         return result + BigDecimal.parse(str(value.exponent))
+
+    def log10pow(value, precision=context.DEFAULT_PRECISION):
+            """Another way to approximate log10(BigDecimal) using standard int powers, apparently what HPC uses."""
+            if not isinstance(value, BigDecimal):
+                value = BigDecimal.parse(str(value))
+    
+            if value.sign <= 0:
+                raise ValueError("log10 requires a positive BigDecimal.")
+    
+            coefficient_text = str(value.coefficient).lstrip("0")
+            if not coefficient_text:
+                raise ValueError("log10(0) is undefined.")
+    
+            orig = f"{Decimal(str(value)):e}"
+            working = re.match(r"(\d\.\d+)e\+(\d+)",orig)
+            if working is None:
+                working = re.match(r"(\d)e\+(\d+)",orig)
+                if working is None:
+                    working = re.match(r"(\d\.\d+)e(-\d+)",orig)
+                    if working is None:
+                        working = re.match(r"(\d)e(-\d+)",orig)
+            c = Decimal(working.group(1))
+            result = str(working.group(2))+"."
+            #print("starting with a "+str(working.group(2))+", next is a "+str(c))
+            for _ in range(precision):
+                orig = f"{(c ** Decimal(10)):e}"
+                working = re.match(r"(\d\.\d+)e\+(\d)",orig)
+                if working is None:
+                    working = re.match(r"(\d)e\+(\d)",orig)
+                c = Decimal(working.group(1))
+                result += str(working.group(2))
+                #print("added a "+str(working.group(2))+", next is a "+str(c))
+            return BigDecimal.parse(result)
 
     def compare(self, other):
         self = BigDecimal.parse(str(self))
@@ -443,16 +477,16 @@ class BigDecimal:
             result = "-"+result
         return BigDecimal.parse(result)+1
 
-    def sqrt(self, precision=None, rounding=None, *, context=None):
+    def sqrt(self, precision=None, rounding=None, *, contxt=None):
         """Return the nonnegative square root as a rounded BigDecimal."""
     
-        if context is not None:
+        if contxt is not None:
             if precision is not None or rounding is not None:
                 raise ValueError(
                     "Pass either context or explicit settings, not both"
                 )
-            precision = context.precision
-            rounding = context.rounding
+            precision = context.DEFAULT_PRECISION
+            rounding = context.DEFAULT_ROUNDING
     
         if self.sign < 0:
             raise ValueError("Square root of a negative BigDecimal")
@@ -504,7 +538,7 @@ class BigDecimal:
     def __pow__(self,other,precision=None):
         if precision is None:
             precision = context.DEFAULT_PRECISION
-        result = other * self.log10(precision)
+        result = other * self.log10pow(precision)
         resulte = BigDecimal.floor(result)
         resultm = BigDecimal.parse("1")
         remainder = result - resulte

@@ -1,18 +1,30 @@
-from expantanum import ExpantaNum
+from bigdecimal import BigDecimal
+from decimal import Decimal
+import math
+import time
+import random
 
-x = ExpantaNum(sign = 1,array = ExpantaNum.arrow(3,4,3).array,layer = 62)
-
-normal = x.to_str()
-fancy = x.to_str(True)
-
-a = ExpantaNum.from_str(normal)
-b = ExpantaNum.from_str(fancy)
-
-print("NORMAL: " + normal)
-print("FANCY: " + fancy)
-print("NORMAL FROM: " + a.to_str())
-print("FANCY FROM: " + b.to_str())
-print("ARRAYS: ")
-print(x.array)
-print(a.array)
-print(b.array)
+print("-- FLOAT --")
+timeStart = time.perf_counter_ns()
+for _ in range(1000):
+    number = random.randint(1,1000000000000)
+    x = math.log10(number)
+print(str((time.perf_counter_ns()-timeStart)//1000)+" ns")
+print("-- DECIMAL --")
+timeStart = time.perf_counter_ns()
+for _ in range(1000):
+    number = random.randint(1,1000000000000)
+    x = Decimal.log10(Decimal(number))
+print(str((time.perf_counter_ns()-timeStart)//1000)+" ns")
+print("-- BIGDECIMAL NORMAL --")
+timeStart = time.perf_counter_ns()
+for _ in range(1000):
+    number = random.randint(1,1000000000000)
+    x = BigDecimal.log10(BigDecimal.parse(str(number)))
+print(str((time.perf_counter_ns()-timeStart)//1000)+" ns")
+print("-- BIGDECIMAL POWER --")
+timeStart = time.perf_counter_ns()
+for _ in range(1000):
+    number = random.randint(1,1000000000000)
+    x = BigDecimal.log10pow(BigDecimal.parse(str(number)))
+print(str((time.perf_counter_ns()-timeStart)//1000)+" ns")

@@ -5,6 +5,7 @@ from scinot import SciNot
 from expantanum import ExpantaNum
 from powertower import PowerTower
 import context
+from dataclasses import dataclass
 
 from decimal import Decimal, localcontext
 from scinot import SciNot
@@ -224,21 +225,21 @@ def _prepare_pair(a, b):
 
 def add(a, b):
     a, b, kind = _prepare_pair(a, b)
-    if kind == ExpantaNum:
+    if kind == "expantanum" or kind == "powertower":
         return a
     return a + b
 
 
 def subtract(a, b):
     a, b, kind = _prepare_pair(a, b)
-    if kind == ExpantaNum:
+    if kind == "expantanum" or kind == "powertower":
         return a
     return a - b
 
 
 def multiply(a, b):
     a, b, kind = _prepare_pair(a, b)
-    if kind == ExpantaNum:
+    if kind == "expantanum" or kind == "powertower":
         return a
 
     if kind == "scinot":
@@ -247,11 +248,13 @@ def multiply(a, b):
     return a * b
 
 
-def divide(a, b, context=None):
-    if context is None:
-        context = context.DEFAULT_CONTEXT
+def divide(a, b, contxt=None):
+    if isinstance(a,ExpantaNum) or isinstance(b,ExpantaNum) or isinstance(a,PowerTower) or isinstance(b,PowerTower):
+        return a
+    if contxt is None:
+        contxt = context.DEFAULT_CONTEXT
 
-    if not isinstance(context, context.ArithmeticContext):
+    if not isinstance(contxt, context.ArithmeticContext):
         raise TypeError("context must be an ArithmeticContext")
 
     a, b, kind = _prepare_pair(a, b)
@@ -261,13 +264,11 @@ def divide(a, b, context=None):
     if isinstance(a,BigInt):
         b = BigDecimal.parse(str(b))
 
-    if kind == "powertower":
-        return a / b
     elif kind == "bigdecimal":
         return a.__truediv__(
             b,
-            precision=context.precision,
-            rounding=context.rounding,
+            precision=contxt.precision,
+            rounding=contxt.rounding,
         )
     elif kind == "scinot":
         return a / b
@@ -275,8 +276,6 @@ def divide(a, b, context=None):
         if b == 0:
             raise ZeroDivisionError("Cannot divide by zero.")
         return a / b
-    elif kind == "expantanum":
-        return a
 
     raise TypeError(f"Unsupported division type: {kind}")
 
@@ -340,7 +339,7 @@ def log10(a):
     if isinstance(a,BigInt):
         a = BigDecimal.parse(str(a))
     if isinstance(a, BigDecimal) or isinstance(a, SciNot):
-        return a.log10()
+        return a.log10pow()
 
 def sqrt(a):
     if isinstance(a,BigInt):
@@ -349,9 +348,11 @@ def sqrt(a):
         return a.sqrt()
 
 def ackermann1(a):
+    #returns the ath Ackermann Number
     return ExpantaNum.arrow(a,a,a)
 
 def ackermann2(a,b):
+    # returns A(a,b) the fast way using hyperoperations
     temp = ExpantaNum.arrow(2,a-2,b+3)
     if a == 0:
         return b+1
@@ -373,8 +374,10 @@ def logb(a,b):
         a = BigDecimal.parse(str(a))
     if isinstance(b,BigInt):
         b = BigDecimal.parse(str(b))
-    if isinstance(a, BigDecimal) or isinstance(a, SciNot):
-        return a.log10()/b.log10()
+    if isinstance(a, BigDecimal):
+        return a.log10pow()/b.log10pow()
+    if isinstance(a, SciNot):
+            return a.log()/b.log()
 
 def expansion(a,b):
     return ExpantaNum(
@@ -404,3 +407,163 @@ def factorial(a,b):
         a = BigDecimal.parse(str(a))
         exp = a*log10(a)-(BigDecimal.parse("0.434294481903251")*a)+(BigDecimal.parse("0.5")*log10(BigDecimal.parse("2")*(BigDecimal.parse("3.141592653589793")*a)))
         return SciNot(BigDecimal.parse("10")**(exp-BigDecimal.floor_decimal(exp)),BigDecimal.floor(exp))
+
+'''
+BEGINNING OF EXTRA FUNCTIONS
+THESE FUNCTIONS SHOULDN'T BE USED,
+BUT I INCLUDED THEM HERE ANYWAY,JUST FOR FUN.
+'''
+
+def ackermannRecursive(a,b):
+    #returns A(a,b) the slow way recursively
+    if(a==0):
+        return b+1
+    elif(b==0):
+        return ackermannRecursive(a-1,1)
+    else:
+        return ackermannRecursive(a-1,ackermannRecursive(a,b-1))
+
+#Beginning of SKIΩ Calculus Implementation
+
+class ParseError(Exception):
+    pass
+
+def parse_ski(text: str):
+    # Remove whitespace so "S K K x" and "SKKx" parse identically,
+    # while keeping single-character combinators/variables distinct.
+    tokens = [ch for ch in text if not ch.isspace()]
+    pos = 0
+
+    def parse_expr():
+        nonlocal pos
+        items = []
+        while pos < len(tokens) and tokens[pos] != ")":
+            items.append(parse_atom())
+
+        if not items:
+            raise ParseError(f"Empty expression at position {pos}")
+
+        # Fold left: [a, b, c] -> App(App(a, b), c)
+        expr = items[0]
+        for item in items[1:]:
+            expr = App(expr, item)
+        return expr
+
+    def parse_atom():
+        nonlocal pos
+        tok = tokens[pos]
+
+        if tok == "(":
+            pos += 1  # consume '('
+            expr = parse_expr()
+            if pos >= len(tokens) or tokens[pos] != ")":
+                raise ParseError("Unclosed '('")
+            pos += 1  # consume ')'
+            return expr
+
+        if tok == ")":
+            raise ParseError(f"Unexpected ')' at position {pos}")
+
+        pos += 1
+        return Comb(tok)  # 'S', 'K', 'I', 'Z', or free variables like 'x', 'y'
+
+    result = parse_expr()
+    if pos != len(tokens):
+        raise ParseError(f"Unexpected trailing token '{tokens[pos]}' at position {pos}")
+    return result
+
+@dataclass(frozen=True)
+class Comb:
+    name: str
+    def __repr__(self):
+        return self.name
+
+@dataclass(frozen=True)
+class App:
+    fn: object
+    arg: object
+    def __repr__(self):
+        return f"({self.fn} {self.arg})"
+
+S = Comb("S")
+K = Comb("K")
+I = Comb("I")
+Ω = Comb("Ω")
+
+def flatten_app(expr):
+    """Turn ((f a) b) into [f, a, b]."""
+    parts = []
+    while isinstance(expr, App):
+        parts.append(expr.arg)
+        expr = expr.fn
+    parts.append(expr)
+    parts.reverse()
+    return parts
+
+def rebuild_app(parts):
+    """Turn [f, a, b] back into ((f a) b)."""
+    expr = parts[0]
+    for p in parts[1:]:
+        expr = App(expr, p)
+    return expr
+
+def step(expr):
+    """Perform one leftmost-outermost reduction step, or return None if in normal form."""
+    if not isinstance(expr, App):
+        return None
+
+    spine = flatten_app(expr)
+    head = spine[0]
+
+    # I x -> x
+    if head == I and len(spine) >= 2:
+        rest = [spine[1]] + spine[2:]
+        return rebuild_app(rest)
+
+    # K x y -> x
+    if head == K and len(spine) >= 3:
+        rest = [spine[1]] + spine[3:]
+        return rebuild_app(rest)
+
+    # S x y z -> (x z) (y z)
+    if head == S and len(spine) >= 4:
+        x, y, z = spine[1], spine[2], spine[3]
+        xz_yz = App(App(x, z), App(y, z))
+        return rebuild_app([xz_yz] + spine[4:])
+
+    # Ω x y z = y if x reduces to I, z otherwise
+    if head == Ω and len(spine) >= 4:
+        x, y, z = spine[1], spine[2], spine[3]
+        if str(eval_ski(x)) == "I":
+            return rebuild_app([y] + spine[4:])
+        else:
+            return rebuild_app([z] + spine[4:])
+
+    # Otherwise try reducing inside subexpressions (left-to-right)
+    new_fn = step(expr.fn)
+    if new_fn is not None:
+        return App(new_fn, expr.arg)
+
+    new_arg = step(expr.arg)
+    if new_arg is not None:
+        return App(expr.fn, new_arg)
+
+    return None
+
+def eval_ski(expr, max_steps=1000):
+    for _ in range(max_steps):
+        nxt = step(expr)
+        if nxt is None:
+            return expr
+        expr = nxt
+    raise RuntimeError("Exceeded max reduction steps (possible non-termination)")
+
+#End of SKIΩ Calculus Implementation
+
+def xi(symbols):
+    ski = "-"
+    #templates: (-) [requires 3+] S--- [requires 4+] K-- [requires 433] I- Ω---
+    while "-" in ski:
+        pass
+
+'''END OF EXTRA FUNCTIONS'''

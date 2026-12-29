@@ -4,6 +4,7 @@ class BigInt:
             self.value = value.value
         else:
             text = str(value).strip()
+            ext = text.replace("'","")
             if not text or text in ("+", "-"):
                 raise ValueError("Invalid integer")
             if text[0] in "+-":
