@@ -45,6 +45,7 @@ class BigDecimal:
     def parse(cls, text):
         text = text.strip().lower()
         text = text.replace("'","")
+        text = text.replace(" ","")
         match = re.fullmatch(
             r"([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?",
             text

@@ -19,6 +19,12 @@ import time
 
 sys.set_int_max_str_digits(0)
 super = ["⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"]
+nones = ["","thousand","million","billion","trillion","quadrillion","quintillion","sextillion","septillion","octillion","nonillion"]
+ones = ["","un","duo","tre","quadra","quin","sexa","septen","octo","novem"]
+tens = ["","deci","viginti","triginti","quadraginti","quinquadraginti","sexaginti","septaginti","octoginti","nonaginti"]
+hundreds = ["","centi","ducenti","trucenti","quadragenti","quingenti","sexscenti","septingenti","octingenti","nongenti"]
+group_pre = ["null","","du","tri","quadri","quin","sex","septi","octom","noni"]
+group_post = ["","milli","micri","nani","pici","femti","atti","out of bounds"]
 superBool = True
 separator = True
 
@@ -176,7 +182,7 @@ def evaluate_node(node):
         b = evaluate_node(b_node)
 
         for value in (a, c, b):
-            if isinstance(value, str) and "" in value:
+            if isinstance(value, str):
                 return value
 
         try:
@@ -295,7 +301,13 @@ def evaluate_node(node):
 
     if isinstance(node, ast.Name):
         if node.id in VARIABLES:
-            return VARIABLES[node.id]
+            value = VARIABLES[node.id]
+
+            if isinstance(value, str):
+                return parse_number(value)
+
+            return value
+
         return f"Unknown variable: {node.id}"
     
     return f"Unsupported expression: {type(node).__name__}"
@@ -345,11 +357,58 @@ def evaluate_tokens(tokens):
     tree = ast.parse(CURRENT_EXPRESSION, mode="eval")
     return evaluate_node(tree)
 
+def add_separators(string):
+    a = f"{Decimal(string):,}".replace(",","'")
+    if not "." in string:
+        return a
+    s = ""
+    for c in range(a.index(".")):
+        s += a[c]
+    a = s
+    for c in range(string.index("."),len(string)):
+        if (c-string.index(".")) % 3 == 0 and c != string.index("."):
+            a+=string[c]+" "
+        else:
+            a+=string[c]
+    return a
+
+def to_illion(number):
+    coe = add_separators(str(number.coefficient * (10**(number.exponent%3)))) + " "
+    illion = int((number.exponent-3)/3)
+    groups = []
+    pot = ""
+    if illion < 10:
+    	return coe + nones[illion+1] + "llion"
+    s = str(illion)
+    display = ""
+    for i in range(len(s)):
+    	digit = int(s[i])
+    	pos = len(s) - 1 - i
+    	level = int(pos / 3)
+    	if digit == 0: continue
+    	if pos % 3 == 2:
+    		pot += hundreds[digit]
+    	elif pos % 3 == 1:
+    		pot = tens[digit] + pot
+    	else:
+    		if pos == 0:
+    			pot = ones[digit] + pot
+    		else:
+    			pot = group_pre[digit] + pot
+    	if pos % 3 == 0 and pos > 0:
+    		pot += group_post[level]
+    		groups.append(pot)
+    		pot = ""
+    groups.append(pot)
+    for j in range(len(groups)-1,-1,-1):
+    	display += groups[j]
+    return coe + display + "llion"
+
 def process_input(INPUT):
     timeStart = time.perf_counter_ns()
     try:
-        if isinstance(evaluate_tokens(tokenize_input(INPUT)), BigDecimal):
-            VARIABLES["ans"] = str(BigDecimal.round_significant(evaluate_tokens(tokenize_input(INPUT)),precision = 31))
+        if isinstance(evaluate_tokens(tokenize_input(INPUT)), BigDecimal) or (isinstance(evaluate_tokens(tokenize_input(INPUT)), SciNot) and evaluate_tokens(tokenize_input(INPUT)).exponent < context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS):
+            VARIABLES["ans"] = str(BigDecimal.round_significant(BigDecimal.parse(str(evaluate_tokens(tokenize_input(INPUT)))),precision = 31))
         elif isinstance(evaluate_tokens(tokenize_input(INPUT)), ExpantaNum):
             VARIABLES["ans"] = ExpantaNum.to_str(evaluate_tokens(tokenize_input(INPUT)),superBool)
         else:
@@ -358,10 +417,12 @@ def process_input(INPUT):
             exponent = str(SciNot.parse(VARIABLES["ans"]).exponent)
             for i in range(10):
                 exponent = exponent.replace(str(i),super[i])
-            return [str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
+            if separator == True:
+                return [add_separators(str(SciNot.parse(VARIABLES["ans"]).coefficient))+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds", to_illion(evaluate_tokens(tokenize_input(INPUT)))]
+            else:
+                return [str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds", to_illion(evaluate_tokens(tokenize_input(INPUT)))]
         elif separator == True and not VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT") and not VARIABLES["ans"].__contains__("^") and not VARIABLES["ans"].__contains__("{"):
-            a = f"{Decimal(str(VARIABLES["ans"])):,}"
-            return [a.replace(",","'"),"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
+            return [add_separators(VARIABLES["ans"]),"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
         else:
             return [VARIABLES["ans"],"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
     except:
@@ -370,7 +431,6 @@ def process_input(INPUT):
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/process"):
-            # Parse ?value=...
             query = urllib.parse.urlparse(self.path).query
             params = urllib.parse.parse_qs(query)
             user_value = params.get("value", [""])[0]
@@ -386,7 +446,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(block.encode("utf-8"))
             return
 
-        # Serve the GUI page
         html = """
         <!DOCTYPE html>
         <html>
@@ -407,13 +466,27 @@ class Handler(BaseHTTPRequestHandler):
             <p><span id="result"></span></p>
 
             <script>
+                let sound;
+
+                window.addEventListener("load", () => {
+                    sound = new Audio("ExtreCalc/fears-to-fathom-notification.mp3");
+                });
+
                 function sendToPython() {
-                    const value = document.getElementById("userInput").value;
-                    fetch("/process?value=" + encodeURIComponent(value))
-                        .then(response => response.text())
-                        .then(text => {
-                            document.getElementById("result").innerHTML = text;
-                        });
+                    sound.play().then(() => {
+                        sound.pause();
+                        sound.currentTime = 0;
+                    }).catch(() => {});
+
+                    fetch("/process?value=" + encodeURIComponent(
+                        document.getElementById("userInput").value
+                    ))
+                    .then(r => r.text())
+                    .then(text => {
+                        sound.currentTime = 0;
+                        sound.play().catch(err => console.log(err));
+                        document.getElementById("result").innerHTML = text;
+                    });
                 }
             </script>
 
