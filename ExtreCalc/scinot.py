@@ -34,6 +34,8 @@ class SciNot:
             raise TypeError("SciNot.parse expects a string.")
 
         text = text.strip()
+        text = text.replace("'","")
+        text = text.replace(" ","")
 
         match = re.fullmatch(
             r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*"

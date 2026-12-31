@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import urllib.parse
 import webbrowser
 import time
+import traceback
 
 sys.set_int_max_str_digits(0)
 super = ["⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"]
@@ -404,29 +405,40 @@ def to_illion(number):
     	display += groups[j]
     return coe + display + "llion"
 
+
 def process_input(INPUT):
     timeStart = time.perf_counter_ns()
+    evaluated = evaluate_tokens(tokenize_input(INPUT))
     try:
-        if isinstance(evaluate_tokens(tokenize_input(INPUT)), BigDecimal) or (isinstance(evaluate_tokens(tokenize_input(INPUT)), SciNot) and evaluate_tokens(tokenize_input(INPUT)).exponent < context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS):
-            VARIABLES["ans"] = str(BigDecimal.round_significant(BigDecimal.parse(str(evaluate_tokens(tokenize_input(INPUT)))),precision = 31))
-        elif isinstance(evaluate_tokens(tokenize_input(INPUT)), ExpantaNum):
-            VARIABLES["ans"] = ExpantaNum.to_str(evaluate_tokens(tokenize_input(INPUT)),superBool)
+        if isinstance(evaluated, str):
+            if evaluated == "('unexpected EOF in multi-line statement', (1, 0))":
+                return ["Unmatched opening brace."],True
+            else:
+                return [evaluated],True
+        if isinstance(evaluated, BigDecimal) or (isinstance(evaluated, SciNot) and evaluated.exponent < context.MAX_BIGINT_SCINOT_CONVERSION_DIGITS):
+            VARIABLES["ans"] = str(BigDecimal.round_significant(BigDecimal.parse(str(evaluated)),precision = 31))
+        elif isinstance(evaluated, ExpantaNum):
+            VARIABLES["ans"] = ExpantaNum.to_str(evaluated,superBool)
         else:
-            VARIABLES["ans"] = str(evaluate_tokens(tokenize_input(INPUT)))
+            VARIABLES["ans"] = str(evaluated)
         if superBool == True and VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT"):
             exponent = str(SciNot.parse(VARIABLES["ans"]).exponent)
             for i in range(10):
                 exponent = exponent.replace(str(i),super[i])
             if separator == True:
-                return [add_separators(str(SciNot.parse(VARIABLES["ans"]).coefficient))+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds", to_illion(evaluate_tokens(tokenize_input(INPUT)))]
+                return [add_separators(str(SciNot.parse(VARIABLES["ans"]).coefficient))+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds", to_illion(evaluated)],False
             else:
-                return [str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds", to_illion(evaluate_tokens(tokenize_input(INPUT)))]
+                return [str(SciNot.parse(VARIABLES["ans"]).coefficient)+" × 10"+exponent,"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds", to_illion(evaluated)],False
         elif separator == True and not VARIABLES["ans"].__contains__("e") and not VARIABLES["ans"].__contains__("PT") and not VARIABLES["ans"].__contains__("^") and not VARIABLES["ans"].__contains__("{"):
-            return [add_separators(VARIABLES["ans"]),"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
+            return [add_separators(VARIABLES["ans"]),"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"],False
         else:
-            return [VARIABLES["ans"],"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"]
-    except:
-        return ["Invalid Syntax"]
+            return [VARIABLES["ans"],"took " + str((time.perf_counter_ns()-timeStart)/1000000000) + " seconds"],False
+    except (ArithmeticError, TypeError, ValueError, NotImplementedError, OverflowError, ZeroDivisionError, RuntimeError, SyntaxError, tokenize.TokenError) as exc:
+            if f"{exc}" == "('unexpected EOF in multi-line statement', (1, 0))":
+                return ["Unmatched opening brace."],True
+            else:
+                return [f"{exc}"],True
+    return ["Invalid Syntax"],True
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -435,15 +447,38 @@ class Handler(BaseHTTPRequestHandler):
             params = urllib.parse.parse_qs(query)
             user_value = params.get("value", [""])[0]
 
-            results = process_input(user_value)
+            is_error = False
+
+            try:
+                results, is_error = process_input(user_value)
+
+                # A string returned directly is treated as an error.
+                if isinstance(results, str):
+                    is_error = True
+                    results = [results]
+
+            except (
+                ArithmeticError,
+                TypeError,
+                ValueError,
+                NotImplementedError,
+                OverflowError,
+                ZeroDivisionError,
+                RuntimeError,
+                SyntaxError,
+                tokenize.TokenError
+            ) as e:
+                results = [str(e)]
+                is_error = True
 
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("X-ExtreCalc-Error", "1" if is_error else "0")
             self.end_headers()
 
             for item in results:
                 block = f"<p>{item}</p>"
                 self.wfile.write(block.encode("utf-8"))
+
             return
 
         html = """
@@ -451,90 +486,389 @@ class Handler(BaseHTTPRequestHandler):
         <html>
         <head>
             <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>ExtreCalc</title>
-            <style> body { font-family: Helvetica; weight: Bold } </style>
-        </head>
-        <body>
-            <h3>Go ahead -- just TRY to make me overflow!</h3>
-            <h1>ExtreCalc</h1>
-            <h2>v. -0.0</h2>
-            <p>Made by Robert Kim (1-Ball) with the help of many others</p>
 
-            <input id="userInput" placeholder="27^(86!)">
-            <button onclick="sendToPython()">Calculate!</button>
-
-            <p><span id="result"></span></p>
-
-            <script>
-                let sound;
-
-                window.addEventListener("load", () => {
-                    sound = new Audio("ExtreCalc/fears-to-fathom-notification.mp3");
-                });
-
-                function sendToPython() {
-                    sound.play().then(() => {
-                        sound.pause();
-                        sound.currentTime = 0;
-                    }).catch(() => {});
-
-                    fetch("/process?value=" + encodeURIComponent(
-                        document.getElementById("userInput").value
-                    ))
-                    .then(r => r.text())
-                    .then(text => {
-                        sound.currentTime = 0;
-                        sound.play().catch(err => console.log(err));
-                        document.getElementById("result").innerHTML = text;
-                    });
+            <style>
+                :root {
+                    color-scheme: dark;
+                    --background: #080d18;
+                    --panel: #111b2d;
+                    --panel-light: #192840;
+                    --cyan: #55dfff;
+                    --blue: #328bff;
+                    --gold: #ffc857;
+                    --text: #e8f0fa;
+                    --muted: #91a2ba;
+                    --border: #263a55;
                 }
-            </script>
 
-            <table border="1" style="border-collapse: collapse;">
-            <caption>Below is a list of all functions and operations:</caption>
-            <tbody>
-            <tr><td>a + b</td>
-            <td>addition</td></tr>
-            <tr><td>a - b</td>
-            <td>subtraction</td></tr>
-            <tr><td>a * b</td>
-            <td>multiplication</td></tr>
-            <tr><td>a / b</td>
-            <td>division</td></tr>
-            <tr><td>a ^ b</td>
-            <td>exponentiation</td></tr>
-            <tr><td>a // b</td>
-            <td>integer division</td></tr>
-            <tr><td>a % b</td>
-            <td>remainder</td></tr>
-            <tr><td>sqrt(a)</td>
-            <td>square root</td></tr>
-            <tr><td>log(a)</td>
-            <td>base-10 logarithm</td></tr>
-            <tr><td>logb(a,b)</td>
-            <td>base-b logarithm</td></tr>
-            <tr><td>a!</td>
-            <td>factorial</td></tr>
-            <tr><td>a{c}b</td>
-            <td>hyperoperation</td></tr>
-            <tr><td>ackermann(a)</td>
-            <td>ath ackermann number</td></tr>
-            <tr><td>ackermann(a,b)</td>
-            <td>A(a,b)</td></tr>
-            </tbody>
-            </table>
-            <p>----- CREDITS -----</p>
-            <p>Made By Robert Kim (1-Ball)</p>
-            <p>with some help from:</p>
-            <p>ChatGPT</p>
-            <p>ExpantaNum.js</p>
-            <p>NCalc Fx</p>
-            <p>Omega Calculator</p>
-            <p>HyperCalc JavaScript</p>
-            <p>PenguinMod</p>
-            <p>The Googology Wiki</p>
-            <p>mrob.com</p>
-            <p>and of course, all of you. :)</p>
+                * {
+                    box-sizing: border-box;
+                }
+
+                body {
+                    margin: 0;
+                    padding: 30px 20px;
+                    background:
+                        radial-gradient(ellipse at top, #172a46 0%, transparent 60%),
+                        var(--background);
+                    color: var(--text);
+                    font-family: Helvetica, Arial, sans-serif;
+                }
+
+                .container {
+                    max-width: 1050px;
+                    margin: auto;
+                }
+
+                header {
+                    text-align: center;
+                    padding: 35px 15px 25px;
+                }
+
+                .tagline {
+                    color: var(--gold);
+                    font-size: 14px;
+                    letter-spacing: 2px;
+                    text-transform: uppercase;
+                }
+
+                h1 {
+                    color: var(--cyan);
+                    font-size: clamp(42px, 8vw, 68px);
+                    margin: 12px 0 0;
+                    letter-spacing: 3px;
+                    text-shadow: 0 0 25px #168dff55;
+                }
+
+                .version {
+                    color: var(--muted);
+                    font-size: 15px;
+                    margin-top: 5px;
+                }
+
+                .credits-intro {
+                    color: var(--muted);
+                    font-size: 14px;
+                    margin-top: 18px;
+                }
+
+                .calculator {
+                    background: var(--panel);
+                    border: 1px solid var(--border);
+                    border-radius: 14px;
+                    padding: 25px;
+                    box-shadow: 0 12px 45px #0005;
+                }
+
+                .section-label {
+                    color: var(--cyan);
+                    font-size: 12px;
+                    font-weight: bold;
+                    letter-spacing: 2px;
+                    text-transform: uppercase;
+                    margin-bottom: 12px;
+                }
+
+                .input-area {
+                    display: flex;
+                    gap: 10px;
+                }
+
+                input {
+                    flex: 1;
+                    min-width: 0;
+                    padding: 15px;
+                    background: #080f1d;
+                    border: 1px solid #34516f;
+                    border-radius: 8px;
+                    color: white;
+                    font-size: 17px;
+                    outline: none;
+                }
+
+                input:focus {
+                    border-color: var(--cyan);
+                    box-shadow: 0 0 12px #55dfff33;
+                }
+
+                button {
+                    padding: 0 25px;
+                    border: none;
+                    border-radius: 8px;
+                    background: var(--blue);
+                    color: white;
+                    font-size: 15px;
+                    font-weight: bold;
+                    cursor: pointer;
+                    transition: 0.2s;
+                }
+
+                button:hover {
+                    background: #55a5ff;
+                    box-shadow: 0 0 18px #328bff66;
+                }
+
+                .result-panel {
+                    margin-top: 22px;
+                    padding: 20px;
+                    min-height: 100px;
+                    background: #080f1d;
+                    border: 1px solid var(--border);
+                    border-left: 4px solid var(--gold);
+                    border-radius: 8px;
+                    overflow-wrap: anywhere;
+                }
+
+                .result-label {
+                    color: var(--gold);
+                    font-size: 12px;
+                    font-weight: bold;
+                    letter-spacing: 2px;
+                    margin-bottom: 12px;
+                }
+
+                #result {
+                    font-family: Consolas, monospace;
+                    font-size: 16px;
+                    line-height: 1.7;
+                }
+
+                /* Error appearance */
+                .result-panel.error {
+                    background: #190d17;
+                    border-color: #71313e;
+                    border-left-color: #ff4d61;
+                }
+
+                .result-panel.error .result-label {
+                    color: #ff5368;
+                }
+
+                .result-panel.error #result {
+                    color: #ffc2cb;
+                }
+
+                .reference {
+                    margin-top: 30px;
+                    background: var(--panel);
+                    border: 1px solid var(--border);
+                    border-radius: 12px;
+                    padding: 22px;
+                }
+
+                h2 {
+                    color: var(--cyan);
+                    margin-top: 0;
+                }
+
+                table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    margin-top: 15px;
+                }
+
+                th, td {
+                    padding: 10px 12px;
+                    text-align: left;
+                    border-bottom: 1px solid var(--border);
+                }
+
+                th {
+                    color: var(--cyan);
+                    background: var(--panel-light);
+                }
+
+                td:first-child {
+                    color: var(--gold);
+                    font-family: Consolas, monospace;
+                    white-space: nowrap;
+                }
+
+                tr:last-child td {
+                    border-bottom: none;
+                }
+
+                .credits {
+                    margin-top: 30px;
+                    padding: 22px;
+                    text-align: center;
+                    color: var(--muted);
+                    background: #0c1422;
+                    border-radius: 12px;
+                    border: 1px solid var(--border);
+                    line-height: 1.8;
+                }
+
+                .credits strong {
+                    color: var(--cyan);
+                    letter-spacing: 2px;
+                }
+
+                footer {
+                    text-align: center;
+                    color: #64758d;
+                    font-size: 12px;
+                    margin-top: 25px;
+                }
+
+                @media (max-width: 600px) {
+                    body {
+                        padding: 12px;
+                    }
+
+                    .calculator {
+                        padding: 16px;
+                    }
+
+                    .input-area {
+                        flex-direction: column;
+                    }
+
+                    input, button {
+                        min-height: 48px;
+                    }
+
+                    button {
+                        padding: 12px;
+                    }
+
+                    th, td {
+                        padding: 8px;
+                        font-size: 13px;
+                    }
+                }
+            </style>
+        </head>
+
+        <body>
+        <div class="container">
+
+            <header>
+                <div class="tagline">Go ahead. Just TRY to make me overflow!</div>
+                <h1>ExtreCalc</h1>
+                <div class="version">Version -0.0</div>
+                <p class="credits-intro">
+                    Made by Robert Kim (1-Ball) with the help of many others
+                </p>
+            </header>
+
+            <main>
+                <section class="calculator">
+                    <div class="section-label">Expression input</div>
+
+                    <div class="input-area">
+                        <input
+                            id="userInput"
+                            placeholder="27^(86!)"
+                            autocomplete="off"
+                        >
+                        <button onclick="sendToPython()">Calculate!</button>
+                    </div>
+
+                    <div class="result-panel" id="resultPanel">
+                        <div class="result-label" id="resultLabel">RESULT</div>
+                        <span id="result"></span>
+                    </div>
+                </section>
+
+                <section class="reference">
+                    <h2>Function Reference</h2>
+                    <p style="color: var(--muted)">
+                        Below is a list of supported functions and operations.
+                    </p>
+
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Expression</th>
+                                <th>Operation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>a + b</td><td>Addition</td></tr>
+                            <tr><td>a - b</td><td>Subtraction</td></tr>
+                            <tr><td>a * b</td><td>Multiplication</td></tr>
+                            <tr><td>a / b</td><td>Division</td></tr>
+                            <tr><td>a ^ b</td><td>Exponentiation</td></tr>
+                            <tr><td>a // b</td><td>Integer division</td></tr>
+                            <tr><td>a % b</td><td>Remainder</td></tr>
+                            <tr><td>sqrt(a)</td><td>Square root</td></tr>
+                            <tr><td>log(a)</td><td>Base-10 logarithm</td></tr>
+                            <tr><td>logb(a,b)</td><td>Base-b logarithm</td></tr>
+                            <tr><td>a!</td><td>Factorial</td></tr>
+                            <tr><td>a{c}b</td><td>Hyperoperation</td></tr>
+                            <tr><td>ackermann(a)</td><td>Ath Ackermann number</td></tr>
+                            <tr><td>ackermann(a,b)</td><td>A(a,b)</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="credits">
+                    <strong>----- CREDITS -----</strong>
+                    <p>Made by Robert Kim (1-Ball)</p>
+                    <p>With some help from:</p>
+                    <p>
+                        ChatGPT · ExpantaNum.js · NCalc Fx · Omega Calculator<br>
+                        HyperCalc JavaScript · PenguinMod · The Googology Wiki<br>
+                        mrob.com
+                    </p>
+                    <p>And of course, all of you. :)</p>
+                </section>
+            </main>
+
+            <footer>
+                ExtreCalc · Built for numbers that refuse to stay small.
+            </footer>
+
+        </div>
+
+        <script>
+            let sound;
+
+            window.addEventListener("load", () => {
+                sound = new Audio("ExtreCalc/fears-to-fathom-notification.mp3");
+            });
+
+            function sendToPython() {
+                sound.play().then(() => {
+                    sound.pause();
+                    sound.currentTime = 0;
+                }).catch(() => {});
+
+                fetch("/process?value=" + encodeURIComponent(
+                    document.getElementById("userInput").value
+                ))
+                .then(response => {
+                    const isError = response.headers.get("X-ExtreCalc-Error") === "1";
+
+                    return response.text().then(text => ({
+                        text: text,
+                        isError: isError
+                    }));
+                })
+                .then(data => {
+                    sound.currentTime = 0;
+                    sound.play().catch(err => console.log(err));
+
+                    const panel = document.getElementById("resultPanel");
+                    const label = document.getElementById("resultLabel");
+
+                    panel.classList.toggle("error", data.isError);
+                    label.textContent = data.isError ? "ERROR" : "RESULT";
+
+                    document.getElementById("result").innerHTML = data.text;
+                });
+            }
+
+            document.getElementById("userInput").addEventListener("keydown", event => {
+                if (event.key === "Enter") {
+                    sendToPython();
+                }
+            });
+        </script>
+
         </body>
         </html>
         """
